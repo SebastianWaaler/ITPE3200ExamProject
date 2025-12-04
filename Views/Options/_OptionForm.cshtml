@@ -1,0 +1,70 @@
+@* 
+    Partial view for answer option form fields (text and isCorrect checkbox).
+    Used as a reusable component for option input fields.
+    Bound to Vue.js for two-way data binding.
+*@
+@model Option
+@using System.Text.Json
+
+@{
+    @* Prepare initial state for Vue.js from model *@
+    var initialState = new {
+        questionId = Model.QuestionId,
+        text = Model.Text ?? "",
+        isCorrect = Model.IsCorrect
+    };
+
+    var initialJson = JsonSerializer.Serialize(initialState);
+}
+
+@* Vue.js root element for option form fields *@
+<div id="option-form-app">
+
+    @* Hidden field for question ID - links option to its parent question *@
+    <input type="hidden" asp-for="QuestionId" v-model="option.questionId" />
+
+    @* Option text input - the answer text that users will see *@
+    <div class="mb-3">
+        <label asp-for="Text" class="form-label"></label>
+        <input asp-for="Text"
+               class="form-control"
+               v-model="option.text" />
+        <span asp-validation-for="Text" class="text-danger"></span>
+    </div>
+
+    @* Checkbox to mark this option as the correct answer *@
+    <div class="form-check mb-3">
+        <input asp-for="IsCorrect"
+               type="checkbox"
+               class="form-check-input"
+               v-model="option.isCorrect" />
+
+        <label asp-for="IsCorrect" class="form-check-label"></label>
+    </div>
+
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+
+    <script>
+        const initial = @Html.Raw(initialJson);
+        const { createApp } = Vue;
+
+        createApp({
+            data() {
+                return {
+                    option: {
+                        questionId: initial.questionId,
+                        text: initial.text,
+                        isCorrect: initial.isCorrect
+                    }
+                };
+            }
+        }).mount("#option-form-app");
+
+        window.addEventListener("error", function (event) {
+            console.error("Client error on Option Form page:", event.error || event.message);
+        });
+    </script>
+}

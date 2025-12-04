@@ -1,0 +1,60 @@
+@* 
+    Partial view for question form fields (text and points).
+    Used as a reusable component for question input fields.
+    Bound to Vue.js for two-way data binding.
+*@
+@model Question
+@using System.Text.Json
+
+@{
+    @* Prepare initial state for Vue.js from model *@
+    var initialState = new {
+        quizId = Model.QuizId,
+        text = Model.Text ?? "",
+        points = Model.Points
+    };
+
+    var initialJson = JsonSerializer.Serialize(initialState);
+}
+
+@* Vue.js root element for question form fields *@
+<div id="question-form-app">
+
+    <input type="hidden" asp-for="QuizId" v-model="quizId" />
+
+    <div class="mb-3">
+        <label asp-for="Text" class="form-label"></label>
+        <input asp-for="Text" class="form-control" v-model="text" />
+        <span asp-validation-for="Text" class="text-danger"></span>
+    </div>
+
+    <div class="mb-3">
+        <label asp-for="Points" class="form-label"></label>
+        <input asp-for="Points" class="form-control" type="number" v-model.number="points" />
+        <span asp-validation-for="Points" class="text-danger"></span>
+    </div>
+
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+
+    <script>
+        const initial = @Html.Raw(initialJson);
+        const { createApp } = Vue;
+
+        createApp({
+            data() {
+                return {
+                    quizId: initial.quizId,
+                    text: initial.text,
+                    points: initial.points
+                };
+            }
+        }).mount("#question-form-app");
+
+        window.addEventListener("error", event => {
+            console.error("Client error on Question Form page:", event.error || event.message);
+        });
+    </script>
+}

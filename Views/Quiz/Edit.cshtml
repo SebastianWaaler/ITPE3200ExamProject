@@ -1,0 +1,130 @@
+@* 
+    Admin page for editing an existing quiz's title and description.
+    Pre-fills form with current quiz data.
+    Uses Vue.js for client-side validation and API calls.
+    After saving, redirects back to quiz list page.
+*@
+@model QuizApp.Models.Quiz
+@using System.Text.Json
+
+@{
+    ViewData["Title"] = "Edit Quiz";
+
+    @* Convert server model to JSON for Vue.js initialization *@
+    var quizJson = JsonSerializer.Serialize(new {
+        quizId = Model.QuizId,
+        title = Model.Title ?? "",
+        description = Model.Description ?? ""
+    });
+}
+
+<h2>Edit Quiz</h2>
+
+@* Vue.js root element for quiz edit form *@
+<div id="quiz-edit-app">
+
+    <!-- Validation error messages -->
+    <div v-if="errors.length > 0" class="alert alert-danger">
+        <ul class="mb-0">
+            <li v-for="error in errors" :key="error">{{ error }}</li>
+        </ul>
+    </div>
+
+    <div class="mb-3">
+        <label for="title">Title <span class="text-danger">*</span></label>
+        <input 
+            id="title"
+            class="form-control" 
+            v-model="title"
+            :class="{ 'is-invalid': errors.includes('Title is required') }"
+            maxlength="200"
+            required />
+        <div class="invalid-feedback" v-if="errors.includes('Title is required')">
+            Title is required
+        </div>
+    </div>
+
+    <div class="mb-3">
+        <label for="description">Description</label>
+        <textarea 
+            id="description"
+            class="form-control" 
+            v-model="description"
+            rows="4"></textarea>
+    </div>
+
+    <button class="btn btn-primary" @@click="updateQuiz" :disabled="saving">
+        <span v-if="saving" class="spinner-border spinner-border-sm me-2" role="status"></span>
+        {{ saving ? 'Saving...' : 'Save' }}
+    </button>
+    <a class="btn btn-secondary" :href="`/Quiz`">Cancel</a>
+
+</div>
+
+@section Scripts {
+<script type="module">
+    import QuizService from "/js/QuizService.js";
+    const { createApp } = Vue;
+
+    const initial = @Html.Raw(quizJson);
+
+    createApp({
+        data() {
+            return {
+                quizId: initial.quizId,
+                title: initial.title,
+                description: initial.description,
+                errors: [],
+                saving: false
+            };
+        },
+        methods: {
+            validate() {
+                this.errors = [];
+                
+                if (!this.title || this.title.trim() === "") {
+                    this.errors.push("Title is required");
+                } else if (this.title.length > 200) {
+                    this.errors.push("Title must be 200 characters or less");
+                }
+                
+                return this.errors.length === 0;
+            },
+            
+            @* Updates quiz via API and redirects to quiz list page *@
+            async updateQuiz() {
+                this.errors = [];
+                
+                if (!this.validate()) {
+                    return;
+                }
+                
+                this.saving = true;
+                
+                try {
+                    @* Call API to update quiz *@
+                    await QuizService.update({
+                        quizId: this.quizId,  
+                        title: this.title.trim(),
+                        description: this.description.trim()
+                    });
+
+                    @* Redirect to quiz list page after successful update *@
+                    window.location.href = `/Quiz`;
+                }
+                catch (err) {
+                    console.error("Error updating quiz:", err);
+                    this.errors.push("Failed to update quiz. Please try again.");
+                } finally {
+                    this.saving = false;
+                }
+            }
+        }
+    }).mount("#quiz-edit-app");
+
+    window.addEventListener("error", function (event) {
+        console.error("Client error on Edit Quiz page:", event.error || event.message);
+        alert("Something went wrong on this page. Please try again.");
+    });
+</script>
+}

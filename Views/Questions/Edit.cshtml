@@ -1,0 +1,201 @@
+@* 
+    Admin page for editing an existing question.
+    Pre-fills form with current question text, points, and all answer options.
+    Allows adding new options, editing existing ones, or deleting options.
+    One option must be marked as correct. Server validates at least 2 options remain.
+*@
+@model QuizApp.Models.Question
+@using System.Text.Json
+@using System.Linq
+
+@{
+    ViewData["Title"] = "Edit Question";
+
+    @* Get existing options from the question model *@
+    var optionsList = Model.Options?.ToList() ?? new List<QuizApp.Models.Option>();
+
+    @* Prepare initial state for Vue.js - includes option IDs for tracking existing vs new options *@
+    var initialState = new {
+        id = Model.Id,
+        quizId = Model.QuizId,
+        text = Model.Text ?? "",
+        points = Model.Points,
+        options = optionsList.Select(o => new {
+            id = o.Id,
+            text = o.Text ?? "",
+            isCorrect = o.IsCorrect
+        }),
+        correctIndex = optionsList.FindIndex(o => o.IsCorrect)
+    };
+
+    var initialJson = JsonSerializer.Serialize(initialState);
+}
+
+<h2>Edit Question — @(Model.Quiz?.Title ?? "Quiz")</h2>
+
+@* Vue.js root element for question edit form *@
+<div id="question-edit-app">
+
+    <form asp-action="Edit" method="post" novalidate>
+        @Html.AntiForgeryToken()
+
+        <!-- MVC hidden inputs -->
+        <input asp-for="Id" type="hidden" />
+        <input asp-for="QuizId" type="hidden" />
+
+        <!-- Text -->
+        <div class="mb-3">
+            <label asp-for="Text" class="form-label"></label>
+            <input asp-for="Text" class="form-control" v-model="text" />
+            <span asp-validation-for="Text" class="text-danger"></span>
+        </div>
+
+        <!-- Points -->
+        <div class="mb-3">
+            <label asp-for="Points" class="form-label"></label>
+            <input asp-for="Points" type="number" class="form-control" v-model.number="points" />
+            <span asp-validation-for="Points" class="text-danger"></span>
+        </div>
+
+        <hr />
+        <h4>Answer Options</h4>
+
+         <!-- Validation Error Message -->
+        @if (ViewData.ModelState[""]?.Errors?.Count > 0)
+        {
+            <div class="alert alert-danger">
+                @foreach (var error in ViewData.ModelState[""]!.Errors)
+                {
+                    <div>@error.ErrorMessage</div>
+                }
+            </div>
+        }
+
+
+        @* Dynamic list of answer options - can add, edit, or remove options *@
+        <div class="option-row mb-2" 
+             v-for="(opt, idx) in options" 
+             :key="idx">
+
+            <div class="d-flex align-items-center">
+
+                @* Hidden field to track option ID - 0 means new option, existing ID means update *@
+                <input type="hidden"
+                       :name="'Options[' + idx + '].Id'"
+                       :value="opt.id" />
+
+                @* Option text input - bound to form POST data *@
+                <input class="form-control me-2"
+                       :name="'Options[' + idx + '].Text'"
+                       v-model="opt.text" />
+
+                @* Hidden field to sync IsCorrect flag with radio button selection *@
+                <input type="hidden"
+                       :name="'Options[' + idx + '].IsCorrect'"
+                       :value="opt.isCorrect" />
+
+                @* Radio button to mark this option as correct - only one can be selected *@
+                <label class="form-check-label me-2 ms-2">
+                    <input type="radio"
+                           name="CorrectIndex"
+                           :value="idx"
+                           v-model.number="correctIndex"
+                           class="form-check-input" />
+                    Correct
+                </label>
+
+                @* Remove button - marks option for deletion (or removes if new) *@
+                <button type="button"
+                        class="btn btn-danger btn-sm ms-2"
+                        @@click="removeOption(idx)">
+                    X
+                </button>
+            </div>
+        </div>
+
+        @* Button to add a new empty option to the list *@
+        <button type="button"
+                class="btn btn-secondary mt-2"
+                @@click="addOption">
+            Add Option
+        </button>
+
+        <br /><br />
+
+        <button type="submit" class="btn btn-primary">Save</button>
+
+        <a asp-controller="Quiz"
+           asp-action="Details"
+           asp-route-id="@Model.QuizId"
+           class="btn btn-outline-secondary">
+            Cancel
+        </a>
+
+    </form>
+</div>
+
+@section Scripts {
+    
+
+    <script>
+        const { createApp, watch } = Vue;
+
+        const initial = @Html.Raw(initialJson);
+
+        createApp({
+            data() {
+                return {
+                    id: initial.id,
+                    quizId: initial.quizId,
+                    text: initial.text,
+                    points: initial.points,
+                    options: initial.options.map(o => ({
+                        id: o.id,
+                        text: o.text,
+                        isCorrect: o.isCorrect
+                    })),
+                    correctIndex: initial.correctIndex ?? -1
+                };
+            },
+
+            @* Watches correctIndex and updates IsCorrect flags when selection changes *@
+            watch: {
+                correctIndex(newVal) {
+                    @* Set IsCorrect to true only for the selected option, false for all others *@
+                    this.options.forEach((o, i) => {
+                        o.isCorrect = (i === newVal);
+                    });
+                }
+            },
+
+            methods: {
+                @* Adds a new option with ID 0 (indicates new option to server) *@
+                addOption() {
+                    this.options.push({
+                        id: 0,
+                        text: "",
+                        isCorrect: false
+                    });
+                },
+
+                @* Removes an option and adjusts correctIndex if needed *@
+                removeOption(index) {
+                    this.options.splice(index, 1);
+
+                    @* If removed option was correct, clear selection *@
+                    if (this.correctIndex === index) {
+                        this.correctIndex = -1;
+                    } 
+                    @* If a later option was correct, decrement its index *@
+                    else if (this.correctIndex > index) {
+                        this.correctIndex--;
+                    }
+                }
+            }
+        }).mount("#question-edit-app");
+
+        window.addEventListener("error", e => {
+            console.error("Client error on Edit Question page:", e.error || e.message);
+        });
+    </script>
+}
